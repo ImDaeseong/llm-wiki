@@ -1,6 +1,6 @@
 # LLM Wiki Design
 
-Updated: 2026-09-27
+Updated: 2026-12-02
 
 ## Purpose
 
@@ -17,6 +17,8 @@ Give multiple AI interfaces the same user-maintained context through an explicit
 
 - Public career context is separated from private contact, employer, and customer information.
 - Browser storage holds local tokens; tokens are not committed or embedded in generated content.
+- Direct provider calls expose an ephemeral key to the browser runtime. They are a local personal experiment, not a production credential boundary; public or multi-user use remains HOLD until a backend owns the key.
+- Provider requests are aborted after 30 seconds and failures are classified without logging credentials or request bodies.
 - Provider adapters normalize transport but do not guarantee equivalent model behavior.
 
 ## Main components
@@ -51,10 +53,11 @@ The browser is the deployment boundary. Context injection is user-triggered and 
 
 - Use a portable source of truth plus provider adapters instead of provider-specific copies.
 - Keep tokens local and omit private fields from public context, accepting manual review when context boundaries change.
+- Preserve the static-site architecture for prompt export and explicit injection; require a separate backend design before treating direct paid-provider calls as production-ready.
 
 ## Verification and human review
 
-Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/validate_repo.ps1`. A human must review public/private boundaries, token handling, injected context, and provider-specific behavior.
+Run `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/validate_repo.ps1`. A human must review public/private boundaries, browser key exposure, injected context, provider-specific behavior, and any future backend credential boundary.
 
 ## Evidence basis and limits
 

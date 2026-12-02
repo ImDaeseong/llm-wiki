@@ -60,12 +60,17 @@ AI 사이트 접속 (claude.ai / chatgpt.com / gemini.google.com)
 
 ---
 
-## 공식 벤더 기능과의 차이 (2026-07 기준)
+## 공식 벤더 기능과의 차이 (2026-12 확인)
 
-2026년 3월부터 Claude(`claude.com/import-memory`, 실험적)와 Gemini(대화기록 ZIP 가져오기, `gemini.google.com/import`)가 자체 크로스벤더 메모리·대화 이전 기능을 제공합니다 — 공식 기능은 벤더 간 **1회성 이전**입니다. 이 프로젝트는 하나의 소스(GitHub Gist)를 계속 최신 상태로 유지하며 Claude/ChatGPT/Gemini/Perplexity 어디서든 클릭 한 번으로 같은 컨텍스트를 주입하는 **상시 동기화**를 풉니다.
+공식 제품도 이제 자체 메모리를 적극 제공합니다. Claude는 과거 대화 검색·메모리와
+[다른 AI의 메모리 가져오기/내보내기](https://support.claude.com/en/articles/12123587-import-and-export-your-memory-from-claude)를,
+Gemini는 계정·지역 제한이 있는 [메모리와 전체 대화 ZIP 가져오기](https://support.google.com/gemini/answer/16868299)를,
+ChatGPT는 [과거 대화·저장 메모리·파일·연결 앱을 포함할 수 있는 메모리](https://help.openai.com/en/articles/8590148-memory-in-chatgpt)를 제공합니다.
+이 기능들은 각 벤더 안의 개인화·이전 기능입니다. 이 프로젝트는 여러 벤더에 전달할 내용을
+사용자가 직접 검토하고, 하나의 GitHub Gist 정본으로 계속 갱신하는 공급자 중립 컨텍스트를 풉니다.
 
-- 한 번만 옮기면 된다 → 공식 Import 기능(Claude/Gemini)을 먼저 확인
-- 여러 AI를 계속 병행해서 쓰고, 프로필/스택/노트를 한 곳에서 갱신하고 싶다 → 이 프로젝트 유지
+- 한 벤더 안에서 과거 대화와 선호를 이어 쓰면 된다 → 해당 벤더의 공식 메모리를 먼저 확인
+- 여러 AI에 같은 프로필·스택·노트를 명시적으로 전달하고 변경 이력을 직접 관리한다 → 이 프로젝트 유지
 
 ---
 
@@ -76,9 +81,18 @@ AI 사이트 접속 (claude.ai / chatgpt.com / gemini.google.com)
 | 노트, 프로필, 프로젝트 | GitHub Gist (비공개) | 무료 |
 | WIKI 앱 | GitHub Pages | 무료 |
 | Gist 토큰 | 크롬 세션 저장소 (브라우저 종료 시 삭제) | — |
-| OpenAI·Anthropic API 키 | 현재 페이지의 비밀번호 입력 메모리만 사용; 요청 성공·실패 후 즉시 삭제 | 호출량에 따라 과금 |
+| OpenAI·Anthropic API 키 | 현재 페이지의 비밀번호 입력 메모리만 사용; 요청 성공·실패 후 즉시 삭제(로컬 개인 실험 전용) | 호출량에 따라 과금 |
 
 Gist 토큰과 OpenAI·Anthropic API 키는 저장소, Gist 데이터, localStorage에 기록하지 않습니다. AI 키는 공급자 요청에만 사용하고 성공·실패와 관계없이 입력란에서 즉시 지우며, 페이지를 닫을 때도 다시 지웁니다. GitHub Pages에는 키 값이나 키 파일을 배포하지 않습니다.
+
+그러나 저장하지 않는 것과 브라우저에서 노출되지 않는 것은 다릅니다. OpenAI와 Anthropic 모두
+장기 비밀키를 브라우저 코드에 전달하지 말고 백엔드에서 호출하라고 권고합니다
+([OpenAI API 인증](https://developers.openai.com/api/reference/overview/),
+[Anthropic 브라우저 인증](https://platform.claude.com/docs/en/manage-claude/authentication)).
+따라서 `AI에게 묻기`의 직접 호출은 신뢰하는 로컬 브라우저에서 짧은 수명의 제한된 키로만
+시험하며, 공개·다사용자·상용 배포는 백엔드 자격증명 경계가 생기기 전까지 HOLD입니다.
+공급자 요청은 30초 후 실제로 취소하며, 실패 시 키와 요청 본문은 남기지 않고 브라우저 콘솔에
+시각·호출 위치·실패 종류와 공급자 요청 ID(있는 경우)만 기록합니다.
 
 캡처한 웹 콘텐츠는 신뢰되지 않은 외부 데이터로 표시합니다. Gist 토큰은 암호화되지 않는
 `chrome.storage.local`에 영구 저장하지 않으며, 브라우저를 다시 열면 다시 입력해야 합니다.

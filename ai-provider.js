@@ -4,7 +4,7 @@
     anthropic: {
       label: 'Anthropic',
       endpoint: 'https://api.anthropic.com/v1/messages',
-      model: 'claude-sonnet-4-6',
+      model: 'claude-sonnet-5-5',
     },
     openai: {
       label: 'OpenAI',
@@ -12,7 +12,9 @@
       model: 'gpt-6-luna',
     },
   };
+  const DEFAULT_TIMEOUT_MS = 30_000;
 
+  // Build a provider-specific request without persisting credentials.
   function buildRequest(provider, key, system, input) {
     if (!PROVIDERS[provider]) throw new Error('지원하지 않는 AI 제공자입니다.');
     if (!key) throw new Error(`${PROVIDERS[provider].label} API 키를 입력하세요.`);
@@ -24,12 +26,13 @@
           headers: {
             'Content-Type': 'application/json',
             'x-api-key': key,
-            'anthropic-version': '2023-06-01',
+            'anthropic-version': '2026-10-21',
             'anthropic-dangerous-direct-browser-access': 'true',
           },
           body: JSON.stringify({
             model: PROVIDERS.anthropic.model,
             max_tokens: 2500,
+            thinking: { type: 'adaptive' },
             system,
             messages: [{ role: 'user', content: input }],
           }),
@@ -72,8 +75,14 @@
     };
   }
 
+  // Normalize visible text blocks across provider response formats.
   function responseText(provider, data) {
-    if (provider === 'anthropic') return data?.content?.[0]?.text || '';
+    if (provider === 'anthropic') {
+      return (data?.content || [])
+        .filter(item => item?.type === 'text')
+        .map(item => item.text || '')
+        .join('\n');
+    }
     return (data?.output || [])
       .flatMap(item => item?.content || [])
       .filter(item => item?.type === 'output_text')
@@ -81,6 +90,75 @@
       .join('\n');
   }
 
+  // Classify provider failures into stable operator-facing categories.
+  function classifyFailure(error) {
+    const status = Number(error?.status || 0);
+    if (error?.kind === 'timeout' || error?.name === 'AbortError') return 'timeout';
+    if (status === 401 || status === 403) return 'auth';
+    if (status === 429) return 'rate_limit';
+    if (status >= 500) return 'provider';
+    if (status >= 400) return 'request';
+    if (error?.kind === 'response') return 'response';
+    if (/Failed to fetch|NetworkError|network/i.test(String(error?.message || error))) return 'network';
+    return 'unknown';
+  }
+
+  // Record one sanitized failure event without logging the request or credential.
+  function logFailure(callSite, error, logger = root.console) {
+    const requestId = error?.requestId ? ` request_id=${error.requestId}` : '';
+    logger.error(`[${new Date().toISOString()}] ${callSite} ${classifyFailure(error)}${requestId}`, error);
+  }
+
+  // Execute a JSON provider request with a real abort-based timeout.
+  async function requestJson(request, options = {}) {
+    const fetchImpl = options.fetchImpl || root.fetch;
+    const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+    const controller = new root.AbortController();
+    const timeout = root.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      let response;
+      try {
+        response = await fetchImpl(request.url, {
+          ...request.options,
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (error?.name !== 'AbortError') throw error;
+        const timeoutError = new Error(`AI 공급자 요청이 ${timeoutMs}ms 후 시간 초과되었습니다.`, { cause: error });
+        timeoutError.kind = 'timeout';
+        throw timeoutError;
+      }
+
+      const requestId = response.headers?.get?.('request-id') || response.headers?.get?.('x-request-id') || '';
+      const raw = await response.text();
+      let data = {};
+      if (raw) {
+        try {
+          data = JSON.parse(raw);
+        } catch (cause) {
+          const parseError = new Error(
+            response.ok ? 'AI 공급자 응답을 JSON으로 해석하지 못했습니다.' : `HTTP ${response.status}`,
+            { cause },
+          );
+          parseError.status = response.status;
+          parseError.requestId = requestId;
+          if (response.ok) parseError.kind = 'response';
+          throw parseError;
+        }
+      }
+      if (!response.ok) {
+        const responseError = new Error(data?.error?.message || `HTTP ${response.status}`);
+        responseError.status = response.status;
+        responseError.requestId = requestId;
+        throw responseError;
+      }
+      return data;
+    } finally {
+      root.clearTimeout(timeout);
+    }
+  }
+
+  // Recover the requested string from a possibly truncated JSON object.
   function extractJsonString(text, property) {
     const match = new RegExp(`"${property}"\\s*:\\s*"`).exec(text);
     if (!match) return '';
@@ -106,6 +184,7 @@
     return result;
   }
 
+  // Parse the assistant payload while marking recovery output as truncated.
   function parseAssistantPayload(text) {
     const cleaned = String(text || '').replace(/```json|```/gi, '').trim();
     const candidates = [cleaned];
@@ -136,7 +215,15 @@
     return { answer: partialAnswer || cleaned, keyPoints: [], obsidian: '', truncated: true };
   }
 
-  const api = { PROVIDERS, buildRequest, responseText, parseAssistantPayload };
+  const api = {
+    PROVIDERS,
+    buildRequest,
+    responseText,
+    classifyFailure,
+    logFailure,
+    requestJson,
+    parseAssistantPayload,
+  };
   root.AiProvider = api;
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
 })(globalThis);
